@@ -8,11 +8,10 @@ import { planPrice } from "../lib/plans";
 import { useAuth } from "../stores/auth";
 import { useFeedbackPrompt } from "../stores/feedback";
 import Crown from "./Crown";
+import AccountMenu from "./AccountMenu";
 import FeedbackModal from "./FeedbackModal";
 import PayModal from "./PayModal";
-import PremiumPill from "./PremiumPill";
 import PremiumWatcher from "./PremiumWatcher";
-import { Button } from "./ui";
 
 const BANNER_KEY = "tester.premium.bannerHidden";
 function readSession(k: string) { try { return sessionStorage.getItem(k); } catch { return null; } }
@@ -55,11 +54,7 @@ export default function AdminLayout() {
             </span>
             Tester
           </Link>
-          <div className="flex items-center gap-2">
-            {!isSuper && <PremiumPill state={state} />}
-            <span className="hidden text-sm text-ink-muted sm:inline">{user?.full_name || user?.email}</span>
-            <Button variant="ghost" size="sm" onClick={onLogout}>Chiqish</Button>
-          </div>
+          <AccountMenu user={user} state={state} isSuper={isSuper} onLogout={onLogout} />
         </div>
       </header>
       {showBanner && (
@@ -71,7 +66,7 @@ export default function AdminLayout() {
                 ? <>Premium tugashiga <b>{left} kun</b> qoldi.</>
                 : <>Sinov muddati <b>{left} kunda</b> tugaydi. Premium {minPrice} dan.</>}
             {" "}
-            <Link to={state?.isPremium ? "/admin/billing" : "/admin/premium"} className="font-semibold underline underline-offset-2">
+            <Link to="/admin/billing" className="font-semibold underline underline-offset-2">
               {state?.isPremium ? "Uzaytirish" : "Tarifni ko'rish"}
             </Link>
           </p>

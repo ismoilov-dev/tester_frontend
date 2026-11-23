@@ -1,9 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useSearchParams } from "react-router-dom";
 import { addMember, listMembers, listPayments, removeMember } from "../../api/admin";
 import { errMsg } from "../../api/errors";
-import type { BillingInfo, Payment, PaymentStatus, Plan } from "../../api/types";
+import type { BillingInfo, Payment, PaymentStatus } from "../../api/types";
 import Crown from "../../components/Crown";
 import { toast } from "../../components/toast";
 import { Badge, Button, Card, ErrorBox, FullPageSpinner, Input, type Tone } from "../../components/ui";
@@ -11,6 +10,14 @@ import { usePlans, usePremium } from "../../hooks/useBilling";
 import { daysLeft, fmtDate, fmtSum } from "../../lib/format";
 import { PLANS, planInfo, planPrice } from "../../lib/plans";
 import { usePayModal } from "../../stores/payModal";
+
+const FAQ: { q: string; a: string }[] = [
+  { q: "Bepul sinab ko'rsa bo'ladimi?", a: "Ha. Google orqali birinchi marta kirganingizda 7 kunlik bepul sinov muddati ochiladi — to'lovsiz test yaratib, nashr qilishingiz mumkin." },
+  { q: "To'lov qanday amalga oshiriladi?", a: "«Boshlash» ni bosing: ko'rsatilgan kartaga aynan tarif summasini o'tkazasiz va chek rasmini yuklaysiz. Chek odatda 1 soat ichida tekshiriladi, tasdiqlangach Premium 30 kunga ochiladi." },
+  { q: "Muddat tugamasdan to'lasam nima bo'ladi?", a: "Yangi 30 kun qolgan kunlar ustiga qo'shiladi — hech narsa yo'qolmaydi." },
+  { q: "Chekim rad etilsa nima bo'ladi?", a: "Sababi ko'rsatiladi — chekni tekshirib, qayta yuborishingiz mumkin." },
+  { q: "Obuna tugasa testlarim o'chib ketadimi?", a: "Yo'q. Testlar va eski natijalar saqlanib qoladi, faqat yangi testni nashr qilish uchun obunani uzaytirish kerak." },
+];
 
 /** Pullik obuna faol bo'lganda — bayramona "Premium" kartasi */
 function PremiumCard({ b, title }: { b: BillingInfo; title: string }) {
@@ -95,31 +102,54 @@ function RejectedCard({ p, onRetry }: { p: Payment; onRetry: () => void }) {
   );
 }
 
-function PayCard({ b }: { b: BillingInfo }) {
-  const [params] = useSearchParams();
-  const fromUrl = params.get("plan");
-  const [plan, setPlan] = useState<Plan>(fromUrl === "teacher" || fromUrl === "center" ? fromUrl : b.plan);
+/** Tariflar: har bir kartada o'z tugmasi — bosilganda PayModal shu tarif bilan ochiladi */
+function PlansSection({ b }: { b: BillingInfo }) {
   const plans = usePlans().data;
   const openPay = usePayModal(s => s.open);
-
+  const current = b.paid_until && daysLeft(b.paid_until) > 0 ? b.plan : null;
+  const cta = b.has_access && current ? "Uzaytirish" : "Boshlash";
   return (
-    <Card title={b.has_access ? "Obunani uzaytirish" : "Tarifni tanlang"} description="Kartaga o'tkazma qiling va chekni yuklang. Premium 30 kunga ochiladi.">
-      <div className="grid gap-3 sm:grid-cols-2">
-        {PLANS.map(p => (
-          <button key={p.id} type="button" onClick={() => setPlan(p.id)} aria-pressed={plan === p.id}
-            className={`rounded-lg border p-4 text-left transition ${plan === p.id ? "border-ink shadow-md" : "border-border hover:border-border-strong"}`}>
-            <p className="font-semibold">{p.title}</p>
-            <p className="text-[13px] text-ink-muted">{p.text}</p>
-            <p className="mt-3 text-2xl font-semibold tracking-tight">{fmtSum(planPrice(p.id, plans, b))}<span className="text-sm font-normal text-ink-muted"> / 30 kun</span></p>
-            <ul className="mt-3 space-y-1 text-[13px] text-ink-muted">{p.features.map(f => <li key={f}>✓ {f}</li>)}</ul>
-          </button>
+    <section>
+      <h2 className="text-lg font-semibold tracking-tight">{b.has_access ? "Tariflar" : "Tarifni tanlang"}</h2>
+      <p className="mt-0.5 text-sm text-ink-muted">Kartaga o'tkazma qiling va chekni yuklang — tasdiqlangach Premium 30 kunga ochiladi.</p>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        {PLANS.map(p => {
+          const featured = current ? p.id === current : p.id === "teacher";
+          return (
+            <div key={p.id} className={`flex flex-col rounded-xl border bg-bg p-5 ${featured ? "border-ink shadow-md" : "border-border"}`}>
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-semibold">{p.title}</p>
+                {current === p.id ? <Badge tone="success">Joriy tarif</Badge> : !current && p.id === "teacher" && <Badge>Ommabop</Badge>}
+              </div>
+              <p className="text-[13px] text-ink-muted">{p.text}</p>
+              <p className="mt-4 text-[28px] font-semibold tracking-tight">{fmtSum(planPrice(p.id, plans, b))}<span className="text-sm font-normal text-ink-muted"> / 30 kun</span></p>
+              <ul className="mt-3 flex-1 space-y-1.5 text-[13px] text-ink-muted">{p.features.map(f => <li key={f}>✓ {f}</li>)}</ul>
+              <Button className="mt-5 w-full" variant={featured ? "primary" : "secondary"} onClick={() => openPay(p.id)}>
+                {current === p.id ? cta : "Boshlash"}
+              </Button>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function FaqSection() {
+  return (
+    <section>
+      <h2 className="text-lg font-semibold tracking-tight">Ko'p beriladigan savollar</h2>
+      <div className="mt-4 divide-y divide-border rounded-xl border border-border bg-bg">
+        {FAQ.map(f => (
+          <details key={f.q} className="group px-5 py-4">
+            <summary className="cursor-pointer list-none font-medium marker:hidden">
+              <span className="flex items-center justify-between gap-3">{f.q}<span className="text-ink-muted transition group-open:rotate-45">+</span></span>
+            </summary>
+            <p className="mt-2 text-sm text-ink-muted">{f.a}</p>
+          </details>
         ))}
       </div>
-      <div className="mt-6 space-y-3">
-        <Button size="lg" className="w-full sm:w-auto" onClick={() => openPay(plan)}>{fmtSum(planPrice(plan, plans, b))} to'lash</Button>
-        <p className="text-[13px] text-ink-muted">Chek odatda 1 soat ichida tekshiriladi.</p>
-      </div>
-    </Card>
+    </section>
   );
 }
 
@@ -194,14 +224,15 @@ export default function BillingPage() {
   const b = q.data;
   const lastRejected = !b.pending_payment && b.last_payment?.status === "rejected" ? b.last_payment : null;
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <h1 className="text-[28px] font-semibold tracking-tight">Tarif</h1>
+    <div className="mx-auto max-w-3xl space-y-8">
+      <h1 className="text-[28px] font-semibold tracking-tight">Obuna va to'lovlar</h1>
       <StatusCard b={b} />
       {b.pending_payment && <PendingCard p={b.pending_payment} />}
       {lastRejected && <RejectedCard p={lastRejected} onRetry={() => openPay(lastRejected.plan)} />}
-      {!b.pending_payment && <PayCard b={b} />}
+      {!b.pending_payment && <PlansSection b={b} />}
       {b.is_center_owner && <MembersCard max={b.max_teachers} />}
       <HistoryCard />
+      <FaqSection />
     </div>
   );
 }

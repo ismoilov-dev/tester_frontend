@@ -3,6 +3,28 @@ import { useEffect, useRef } from "react";
 import { getBilling, getPlans, me } from "../api/admin";
 import type { BillingInfo } from "../api/types";
 import { daysLeft } from "../lib/format";
+import { BACKEND_TRIAL_DAYS, TRIAL_DAYS } from "../lib/plans";
+
+const DAY = 86_400_000;
+const ts = (iso: string | null | undefined) => (iso ? new Date(iso).getTime() : 0);
+
+/**
+ * VAQTINCHA: backend sinovni 30 kun beradi, biz 7 kun ko'rsatamiz va 7 kundan keyin bloklaymiz.
+ * Sinov boshlanishi = trial_until − BACKEND_TRIAL_DAYS. Backend 7 kunga o'tsa — o'zgarish bermaydi.
+ */
+export function applyTrialCap(b: BillingInfo): BillingInfo {
+  if (!b.trial_until) return b;
+  const trialEnd = ts(b.trial_until);
+  const capped = Math.min(trialEnd, trialEnd - (BACKEND_TRIAL_DAYS - TRIAL_DAYS) * DAY);
+  if (capped === trialEnd) return b;
+  const until = Math.max(capped, ts(b.paid_until), ts(b.center?.until));
+  return {
+    ...b,
+    trial_until: new Date(capped).toISOString(),
+    access_until: new Date(until).toISOString(),
+    has_access: until > Date.now(),
+  };
+}
 
 /**
  * /billing/me/. Chek tekshirilayotganda 15 s da bir yangilanadi, oynaga qaytganda ham —
@@ -12,7 +34,7 @@ export function useBilling(enabled = true) {
   const qc = useQueryClient();
   const q = useQuery({
     queryKey: ["billing"],
-    queryFn: getBilling,
+    queryFn: () => getBilling().then(applyTrialCap),
     enabled,
     retry: 1,
     refetchOnWindowFocus: true,

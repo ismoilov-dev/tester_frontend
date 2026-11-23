@@ -13,7 +13,6 @@ import { toast } from "./toast";
 import { Button, ErrorBox, Hint, Input, Label, Modal, Spinner } from "./ui";
 
 type Step = "plan" | "transfer" | "upload" | "done";
-const STEPS: Step[] = ["plan", "transfer", "upload"];
 const STEP_TITLES: Record<Step, string> = { plan: "Tarifni tanlang", transfer: "Kartaga o'tkazing", upload: "Chekni yuklang", done: "" };
 
 /** Backend details ichidan maydon xatosini oladi: { center_name: ["..."] } */
@@ -55,12 +54,19 @@ export default function PayModal() {
   const [fileError, setFileError] = useState("");
   const [nameError, setNameError] = useState("");
   const [drag, setDrag] = useState(false);
+  /** Tarif oldindan tanlangan bo'lsa (Tariflar sahifasi) — tanlov to'ri yashirin, faqat "O'zgartirish" bosilsa ochiladi */
+  const [choosing, setChoosing] = useState(true);
+  /** O'qituvchi tarifi oldindan tanlangan: to'ldiradigan narsa yo'q — reja qadami o'tkazib yuboriladi */
+  const [skipPlan, setSkipPlan] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   // Har ochilganda boshidan
   useEffect(() => {
     if (!isOpen) return;
-    setStep("plan");
+    const skip = initialPlan === "teacher";
+    setSkipPlan(skip);
+    setChoosing(!initialPlan);
+    setStep(skip ? "transfer" : "plan");
     setPlan(initialPlan ?? billing?.plan ?? "teacher");
     setCenterName(billing?.center?.name ?? "");
     setFile(null); setError(""); setFileError(""); setNameError(""); setProgress(0);
@@ -126,30 +132,48 @@ export default function PayModal() {
   }
 
   const onClose = () => { if (!sending) close(); };
-  const stepIdx = STEPS.indexOf(step);
+  const steps: Step[] = skipPlan ? ["transfer", "upload"] : ["plan", "transfer", "upload"];
+  const stepIdx = steps.indexOf(step);
+  const title = step === "plan" && !choosing && plan === "center" ? "O'quv markaz ma'lumotlari" : STEP_TITLES[step];
 
   return (
     <Modal open={isOpen} onClose={onClose} title={step === "done" ? undefined : (
       <div>
-        <div className="flex items-center gap-2"><Crown className="h-5 w-5 text-warning" />{STEP_TITLES[step]}</div>
-        <div className="mt-3 flex gap-1.5" aria-label={`${stepIdx + 1}-qadam, jami 3`}>
-          {STEPS.map((s, i) => <span key={s} className={`h-1 flex-1 rounded-full ${i <= stepIdx ? "gradient-aurora" : "bg-surface-100"}`} />)}
+        <div className="flex items-center gap-2"><Crown className="h-5 w-5 text-warning" />{title}</div>
+        <div className="mt-3 flex gap-1.5" aria-label={`${stepIdx + 1}-qadam, jami ${steps.length}`}>
+          {steps.map((s, i) => <span key={s} className={`h-1 flex-1 rounded-full ${i <= stepIdx ? "gradient-aurora" : "bg-surface-100"}`} />)}
         </div>
       </div>
     )}>
       {step === "plan" && (
         <div className="space-y-4">
-          <div className="grid gap-2 sm:grid-cols-2">
-            {PLANS.map(p => (
-              <button key={p.id} type="button" onClick={() => setPlan(p.id)} aria-pressed={plan === p.id}
-                className={`rounded-lg border p-3 text-left transition ${plan === p.id ? "border-ink shadow-md" : "border-border hover:border-border-strong"}`}>
-                <p className="font-semibold">{p.title}</p>
-                <p className="text-[12px] text-ink-muted">{p.text}</p>
-                <p className="mt-2 text-lg font-semibold tracking-tight">{fmtSum(planPrice(p.id, plansQ.data, billing))}
-                  <span className="text-[12px] font-normal text-ink-muted"> / 30 kun</span></p>
-              </button>
-            ))}
-          </div>
+          {choosing ? (
+            <div className="grid gap-2 sm:grid-cols-2">
+              {PLANS.map(p => (
+                <button key={p.id} type="button" onClick={() => setPlan(p.id)} aria-pressed={plan === p.id}
+                  className={`rounded-lg border p-3 text-left transition ${plan === p.id ? "border-ink shadow-md" : "border-border hover:border-border-strong"}`}>
+                  <p className="font-semibold">{p.title}</p>
+                  <p className="text-[12px] text-ink-muted">{p.text}</p>
+                  <p className="mt-2 text-lg font-semibold tracking-tight">{fmtSum(planPrice(p.id, plansQ.data, billing))}
+                    <span className="text-[12px] font-normal text-ink-muted"> / 30 kun</span></p>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="relative overflow-hidden rounded-xl border border-ink p-4 shadow-md">
+              <div aria-hidden className="gradient-aurora pointer-events-none absolute -right-10 -top-12 h-28 w-28 rounded-full opacity-50 blur-2xl" />
+              <div className="relative flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-[12px] uppercase tracking-[0.14em] text-ink-muted">Tanlangan tarif</p>
+                  <p className="mt-0.5 font-semibold">{info.title}</p>
+                  <p className="mt-1 text-lg font-semibold tracking-tight">{fmtSum(price)}
+                    <span className="text-[12px] font-normal text-ink-muted"> / 30 kun</span></p>
+                </div>
+                <button type="button" onClick={() => setChoosing(true)}
+                  className="text-[13px] font-medium text-ink-muted underline underline-offset-2 hover:text-ink">O'zgartirish</button>
+              </div>
+            </div>
+          )}
           {plan === "center" && (
             <div>
               <Label>O'quv markaz nomi</Label>
@@ -194,7 +218,9 @@ export default function PayModal() {
             ))}
           </ol>
           <div className="flex justify-end gap-2 pt-2">
-            <Button variant="secondary" onClick={() => setStep("plan")}>Orqaga</Button>
+            {skipPlan
+              ? <Button variant="secondary" onClick={() => { setSkipPlan(false); setChoosing(true); setStep("plan"); }}>Tarifni o'zgartirish</Button>
+              : <Button variant="secondary" onClick={() => setStep("plan")}>Orqaga</Button>}
             <Button disabled={!card} onClick={() => setStep("upload")}>O'tkazdim</Button>
           </div>
         </div>

@@ -100,7 +100,7 @@ export default function ExamLayout() {
   // Holatga qarab bitta asosiy harakat
   const primary =
     st === "draft" ? (
-      <Button size="md" loading={publish.isPending} disabled={noQuestions} onClick={() => publish.mutate()}
+      <Button size="md" loading={publish.isPending} disabled={noQuestions} onClick={() => (billing && !billing.has_access ? setPaywall(true) : publish.mutate())}
         title={noQuestions ? "Avval kamida bitta savol qo'shing" : undefined}>
         Nashr qilish
       </Button>
