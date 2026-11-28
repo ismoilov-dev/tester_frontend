@@ -1,5 +1,6 @@
 import { adminApi } from "./client";
 import type {
+  BotInfo, ExamAnalytics, Group, GroupProgress, GroupsCompare, ImportResult, NotifyQueued, NotifyStatus, Student, StudentInput, StudentProgress,
   BillingInfo, CenterMember, Exam, ExamDetail, Feedback, FeedbackIn, Paginated, ParticipantDetail, Payment, Plan, PlansResponse, ParticipantRow, PublishResponse, Question, QuestionInput, TokenPair, User,
 } from "./types";
 
@@ -57,12 +58,56 @@ export const participantAction = (pid: string, action: "accept" | "reject" | "re
 export const getResults = (examId: number | string) =>
   adminApi.get<ParticipantRow[]>(`/admin/exams/${examId}/results/`).then(r => r.data);
 
-export async function downloadResults(examId: number | string, code: string | null) {
-  const r = await adminApi.get(`/admin/exams/${examId}/results/export/`, { responseType: "blob" });
-  const url = URL.createObjectURL(r.data);
-  Object.assign(document.createElement("a"), { href: url, download: `results_${code ?? examId}.xlsx` }).click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+/** Blob javobni fayl sifatida yuklab beradi */
+async function downloadBlob(url: string, filename: string, params?: Record<string, unknown>) {
+  const r = await adminApi.get(url, { responseType: "blob", params });
+  const href = URL.createObjectURL(r.data);
+  Object.assign(document.createElement("a"), { href, download: filename }).click();
+  setTimeout(() => URL.revokeObjectURL(href), 1000);
 }
+
+export type ExportFormat = "xlsx" | "pdf";
+export const downloadResults = (examId: number | string, code: string | null, format: ExportFormat = "xlsx") =>
+  downloadBlob(`/admin/exams/${examId}/results/export/`, `results_${code ?? examId}.${format}`, { format });
+
+// Tahlil (obunasiz: faqat summary + locked)
+export const getAnalytics = (examId: number | string) =>
+  adminApi.get<ExamAnalytics>(`/admin/exams/${examId}/analytics/`).then(r => r.data);
+export const getStudentProgress = (id: number | string) =>
+  adminApi.get<StudentProgress>(`/admin/students/${id}/progress/`).then(r => r.data);
+export const downloadStudentProgress = (id: number | string, name: string) =>
+  downloadBlob(`/admin/students/${id}/progress/export/`, `${name || "student"}_dinamika.pdf`, { format: "pdf" });
+export const getGroupProgress = (id: number | string) =>
+  adminApi.get<GroupProgress>(`/admin/groups/${id}/progress/`).then(r => r.data);
+export const compareGroups = (ids: number[], from?: string, to?: string) =>
+  adminApi.get<GroupsCompare>("/admin/groups/compare/", { params: { ids: ids.join(","), from: from || undefined, to: to || undefined } }).then(r => r.data);
+
+// Ota-onalarga Telegram orqali natija (o'qituvchi tugmani bosganda)
+export const notifyParents = (examId: number | string, resend = false) =>
+  adminApi.post<NotifyQueued>(`/admin/exams/${examId}/notify-parents/`, { resend }).then(r => r.data);
+export const getNotifyStatus = (examId: number | string) =>
+  adminApi.get<NotifyStatus>(`/admin/exams/${examId}/notify-parents/`, { skipPaywall: true }).then(r => r.data);
+export const getBot = () => adminApi.get<BotInfo>("/telegram/bot/").then(r => r.data);
+
+// Guruhlar va o'quvchilar
+export const listGroups = () => adminApi.get<Group[]>("/admin/groups/").then(r => r.data);
+export const createGroup = (name: string) => adminApi.post<Group>("/admin/groups/", { name }).then(r => r.data);
+export const renameGroup = (id: number, name: string) => adminApi.patch<Group>(`/admin/groups/${id}/`, { name }).then(r => r.data);
+export const deleteGroup = (id: number) => adminApi.delete(`/admin/groups/${id}/`);
+export const listStudents = (groupId: number) => adminApi.get<Student[]>(`/admin/groups/${groupId}/students/`).then(r => r.data);
+export const createStudent = (groupId: number, data: { full_name: string; parent_phones: string[] }) =>
+  adminApi.post<Student>(`/admin/groups/${groupId}/students/`, data).then(r => r.data);
+export const patchStudent = (id: number, data: StudentInput) => adminApi.patch<Student>(`/admin/students/${id}/`, data).then(r => r.data);
+/** Arxivlash (is_active=false) */
+export const archiveStudent = (id: number) => adminApi.delete(`/admin/students/${id}/`);
+export const regenerateCode = (id: number) => adminApi.post<Student>(`/admin/students/${id}/regenerate-code/`).then(r => r.data);
+export const unlinkParent = (contactId: number) => adminApi.delete(`/admin/parent-contacts/${contactId}/`);
+export function importStudents(groupId: number, file: File) {
+  const fd = new FormData();
+  fd.append("file", file);
+  return adminApi.post<ImportResult>(`/admin/groups/${groupId}/import/`, fd).then(r => r.data);
+}
+export const downloadImportTemplate = () => downloadBlob("/admin/groups/import-template/", "oquvchilar_shablon.xlsx");
 
 // Tarif (P2P): kartaga o'tkazma + chek, superadmin Django admin'da tasdiqlaydi
 export const getBilling = () => adminApi.get<BillingInfo>("/billing/me/").then(r => r.data);

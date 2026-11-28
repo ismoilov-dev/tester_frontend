@@ -18,7 +18,7 @@ export function planPrice(id: Plan, plans?: PlansResponse | null, billing?: Bill
   return plans?.plans.find(p => p.code === id)?.price ?? billing?.prices?.[id] ?? planInfo(id).price;
 }
 
-/** Bepul sinov muddati (kun). Backend hozircha 30 kun beradi — frontend 7 kunga cheklaydi.
- *  Backend TRIAL_DAYS=7 qilingach BACKEND_TRIAL_DAYS ni ham 7 qiling (cheklov o'zi no-op bo'ladi). */
+/** Bepul sinov muddati (kun). Backend v2.1 dan boshlab 7 kun beradi, shuning uchun cheklov no-op.
+ *  Backend muddatni o'zgartirsa BACKEND_TRIAL_DAYS ni ham moslang. */
 export const TRIAL_DAYS = 7;
-export const BACKEND_TRIAL_DAYS = 30;
+export const BACKEND_TRIAL_DAYS = 7;

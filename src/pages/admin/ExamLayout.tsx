@@ -4,9 +4,9 @@ import { Link, Outlet, useNavigate, useOutletContext, useParams } from "react-ro
 import { archiveExam, closeExam, deleteExam, duplicateExam, getExam, publishExam } from "../../api/admin";
 import { errMsg, isCode, toApiError } from "../../api/errors";
 import type { ExamDetail, PublishResponse } from "../../api/types";
-import PaywallModal from "../../components/PaywallModal";
 import PublishModal from "../../components/PublishModal";
-import { usePlans, usePremium } from "../../hooks/useBilling";
+import { usePremium } from "../../hooks/useBilling";
+import { usePaywall } from "../../stores/paywall";
 import { toast } from "../../components/toast";
 import { useFeedbackPrompt } from "../../stores/feedback";
 import { Badge, Button, ConfirmModal, ErrorBox, FullPageSpinner, Menu, TabNav } from "../../components/ui";
@@ -42,9 +42,8 @@ export default function ExamLayout() {
   const [published, setPublished] = useState<PublishResponse | null>(null);
   const [pubErrors, setPubErrors] = useState<PublishErrors | null>(null);
   const [confirm, setConfirm] = useState<Confirm>(null);
-  const [paywall, setPaywall] = useState(false);
   const { billing, state: premium } = usePremium();
-  const plans = usePlans(paywall).data;
+  const openPaywall = usePaywall(s => s.open);
 
   // Fikr modali kod/QR oynasini yopmasin — PublishModal yopilgach ochiladi
   useEffect(() => {
@@ -67,7 +66,7 @@ export default function ExamLayout() {
         toast("Nashr qilib bo'lmadi — qizil belgilangan savollarni tuzating", "error");
         nav(`/admin/exams/${id}`);
       } else if (isCode(err, "SUBSCRIPTION_REQUIRED")) {
-        setPaywall(true);
+        // modalni client interceptor ochadi
         qc.invalidateQueries({ queryKey: ["billing"] });
       }
       else toast(err.message, "error");
@@ -100,7 +99,7 @@ export default function ExamLayout() {
   // Holatga qarab bitta asosiy harakat
   const primary =
     st === "draft" ? (
-      <Button size="md" loading={publish.isPending} disabled={noQuestions} onClick={() => (billing && !billing.has_access ? setPaywall(true) : publish.mutate())}
+      <Button size="md" loading={publish.isPending} disabled={noQuestions} onClick={() => (billing && !billing.has_access ? openPaywall() : publish.mutate())}
         title={noQuestions ? "Avval kamida bitta savol qo'shing" : undefined}>
         Nashr qilish
       </Button>
@@ -160,7 +159,6 @@ export default function ExamLayout() {
         <Outlet context={{ exam, refetch, pubErrors } satisfies ExamCtx} />
       </div>
 
-      <PaywallModal open={paywall} onClose={() => setPaywall(false)} billing={billing} plans={plans} />
       {published && <PublishModal open onClose={() => setPublished(null)} code={published.code} shareUrl={published.share_url} premium={!!premium?.isPremium} />}
       <ConfirmModal open={confirm === "close"} onClose={() => setConfirm(null)} danger title="Testni yopish"
         text="Test hozir ishlayotganlar uchun ham yakunlanadi — javoblari shu holatda topshiriladi. Yangi kirish yopiladi."

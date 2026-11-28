@@ -1,7 +1,15 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from "axios";
 import { useAuth } from "../stores/auth";
 import { useAttempt } from "../stores/attempt";
+import { usePaywall } from "../stores/paywall";
 import type { TokenPair } from "./types";
+
+declare module "axios" {
+  interface AxiosRequestConfig {
+    /** Fon so'rovi: 402 bo'lsa to'lov modali ochilmasin */
+    skipPaywall?: boolean;
+  }
+}
 
 const baseURL = "https://tester-backend.duckdns.org/api";
 
@@ -52,5 +60,7 @@ adminApi.interceptors.response.use(undefined, async (error: AxiosError) => {
       return adminApi(cfg);
     }
   }
+  // Obuna tugagan: istalgan admin so'rovi uchun to'lov modali (blob javobda kod o'qilmaydi — status yetarli)
+  if (error.response?.status === 402 && !cfg?.skipPaywall) usePaywall.getState().open();
   return Promise.reject(error);
 });

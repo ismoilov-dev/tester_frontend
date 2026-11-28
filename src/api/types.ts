@@ -59,6 +59,8 @@ export interface Exam {
   shuffle_questions: boolean; shuffle_options: boolean; allow_back: boolean; show_result_after: boolean;
   opens_at: string | null; closes_at: string | null; max_participants: number | null;
   proctoring: Proctoring;
+  /** v2.1: "required" — o'quvchi ro'yxatdan o'zini tanlaydi (faqat draft'da o'zgaradi) */
+  roster_mode?: RosterMode; groups?: number[]; parent_notify?: boolean;
   question_count: number; total_points: number; estimated_time_sec: number;
   owner: string; created_at: string; updated_at: string;
 }
@@ -106,6 +108,7 @@ export interface ParticipantDetail extends ParticipantRow {
 
 // ---- O'quvchi ----
 export interface Room {
+  roster_mode?: RosterMode;
   title: string; description: string; status: ExamStatus; questions_count: number;
   timing_mode: TimingMode; estimated_time_sec: number; opens_at: string | null; closes_at: string | null;
   proctoring: Pick<Proctoring, "camera" | "microphone" | "fullscreen">; retention_days: number;
@@ -133,3 +136,52 @@ export interface EventOutcome {
   client_id: string | null; event_id: string | null; points: number; duplicate: boolean; merged: boolean;
   violation_score: number; status: string; action: string; screenshot_required: boolean;
 }
+
+// ---- v2.1: guruhlar, ota-onalar, Telegram ----
+export type RosterMode = "off" | "required";
+export interface Group { id: number; name: string; students_count: number; created_at: string; }
+export interface ParentContact { id: number; phone: string; linked: boolean; telegram_username: string | null; linked_at: string | null; }
+export interface Student {
+  id: number; full_name: string; group: number; parent_code: string; is_active: boolean;
+  parents: ParentContact[]; created_at: string;
+}
+export interface StudentInput { full_name?: string; parent_phones?: string[]; group?: number; is_active?: boolean; }
+export interface ImportResult { created: number; updated: number; errors: { row: number; message: string }[]; }
+export interface BotInfo { username: string; enabled: boolean; }
+export interface RosterStudent { id: number; full_name: string; group: string; }
+export interface NotifyQueued { queued: number; already_sent: number; no_parent: number; not_finished: number; }
+export interface NotifyStatus {
+  sent: number; pending: number; failed: number; skipped: number;
+  not_linked_students: { id: number; full_name: string; parent_code: string }[];
+}
+
+// ---- v2.1: tahlil ----
+export type QuestionFlag = "suspicious_key" | "hard" | "easy" | null;
+export interface AnalyticsSummary {
+  submitted: number; avg_percent: number | null; median_percent: number | null;
+  min_percent: number | null; max_percent: number | null; avg_time_sec: number | null; histogram: number[];
+}
+export interface QuestionStat {
+  question_id: number; order: number; text: string; correct_rate: number | null; skip_rate: number | null;
+  avg_time_sec: number | null; discrimination: number | null; flag: QuestionFlag;
+  options: { option_id: number; text: string; is_correct: boolean; chosen: number }[];
+}
+export interface ExamAnalytics {
+  summary: AnalyticsSummary; questions?: QuestionStat[];
+  groups?: { group: string; submitted: number; avg_percent: number | null }[]; locked: boolean;
+}
+export interface StudentProgress {
+  student: { id: number; full_name: string; group: string };
+  points: { exam_id: number; title: string; date: string | null; percent: number | null; group_avg: number | null }[];
+  avg_percent: number | null; trend: number | null;
+}
+export interface GroupExamRow {
+  exam_id: number; title: string; date: string | null;
+  results: { group_id: number; submitted: number; avg_percent: number | null }[];
+}
+export interface GroupsCompare {
+  groups: { id: number; name: string }[]; exams: GroupExamRow[];
+  overall: { group_id: number; avg_percent: number | null; exams: number }[];
+}
+/** groups/{id}/progress/ — compare bilan bir xil, faqat `group` bitta */
+export interface GroupProgress { group: { id: number; name: string }; exams: GroupExamRow[]; overall: GroupsCompare["overall"]; }

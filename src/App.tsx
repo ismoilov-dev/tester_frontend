@@ -5,6 +5,8 @@ import RequireAdmin from "./components/RequireAdmin";
 import HomePage from "./pages/HomePage";
 import ExamLayout from "./pages/admin/ExamLayout";
 import ExamsPage from "./pages/admin/ExamsPage";
+import GroupsPage from "./pages/admin/GroupsPage";
+import { GroupProgressPage, GroupsComparePage, StudentProgressPage } from "./pages/admin/ProgressPages";
 import LivePage from "./pages/admin/LivePage";
 import LoginPage from "./pages/admin/LoginPage";
 import ParticipantPage from "./pages/admin/ParticipantPage";
@@ -27,6 +29,10 @@ export default function App() {
           <Route path="live" element={<LivePage />} />
           <Route path="results" element={<ResultsPage />} />
         </Route>
+        <Route path="groups" element={<GroupsPage />} />
+        <Route path="groups/compare" element={<GroupsComparePage />} />
+        <Route path="groups/:id/progress" element={<GroupProgressPage />} />
+        <Route path="students/:id" element={<StudentProgressPage />} />
         <Route path="billing" element={<BillingPage />} />
         <Route path="premium" element={<Navigate to="/admin/billing" replace />} />
         <Route path="participants/:pid" element={<ParticipantPage />} />

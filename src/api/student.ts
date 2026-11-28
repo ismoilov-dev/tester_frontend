@@ -1,7 +1,7 @@
 import axios from "axios";
 import { studentApi } from "./client";
 import type {
-  AnswerOut, AttemptState, EventOutcome, JoinResponse, QuestionOut, Room, StartResponse, SubmitOut,
+  AnswerOut, AttemptState, RosterStudent, EventOutcome, JoinResponse, QuestionOut, Room, StartResponse, SubmitOut,
 } from "./types";
 import type { ProctorEvent } from "../proctoring/types";
 
@@ -9,6 +9,12 @@ export const getRoom = (code: string) => studentApi.get<Room>(`/rooms/${code}/`)
 // id_token hozircha backendda tekshirilmaydi — full_name Google profilidan olinadi
 export const joinRoom = (code: string, full_name: string, group: string, id_token: string) =>
   studentApi.post<JoinResponse>(`/rooms/${code}/join/`, { full_name, group, id_token }).then(r => r.data);
+
+// roster_mode=required: ro'yxatdan qidirish (q >= 2 harf, <= 10 natija) va student_id bilan kirish
+export const searchRoster = (code: string, q: string) =>
+  studentApi.get<RosterStudent[]>(`/rooms/${code}/students/`, { params: { q } }).then(r => r.data);
+export const joinRoomAsStudent = (code: string, student_id: number) =>
+  studentApi.post<JoinResponse>(`/rooms/${code}/join/`, { student_id }).then(r => r.data);
 
 export const getState = () => studentApi.get<AttemptState>("/attempt/state/").then(r => r.data);
 export const sendConsent = (client_info: Record<string, unknown>) =>

@@ -1,11 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { downloadResults, getResults } from "../../api/admin";
+import { downloadResults, getResults, type ExportFormat } from "../../api/admin";
+import ExamAnalytics from "../../components/ExamAnalytics";
+import NotifyParents, { useCanNotify } from "../../components/NotifyParents";
 import Crown from "../../components/Crown";
-import { errMsg } from "../../api/errors";
+import { errMsg, toApiError } from "../../api/errors";
 import { toast } from "../../components/toast";
-import { Badge, Button, EmptyState, ErrorBox, FullPageSpinner, Stat } from "../../components/ui";
+import { Badge, Button, EmptyState, ErrorBox, FullPageSpinner, Segmented, Stat } from "../../components/ui";
 import { fmtDateTime, fmtNum, num } from "../../lib/format";
 import { STATUS_HINTS, STATUS_LABELS, STATUS_TONES } from "../../lib/labels";
 import { useExam } from "./ExamLayout";
@@ -13,7 +15,9 @@ import { useExam } from "./ExamLayout";
 export default function ResultsPage() {
   const { exam } = useExam();
   const q = useQuery({ queryKey: ["results", exam.id], queryFn: () => getResults(exam.id), refetchInterval: exam.status === "open" ? 15_000 : false });
-  const [downloading, setDownloading] = useState(false);
+  const [downloading, setDownloading] = useState<ExportFormat | null>(null);
+  const [tab, setTab] = useState<"results" | "analytics">("results");
+  const canNotify = useCanNotify(exam);
 
   const summary = useMemo(() => {
     const rows = q.data ?? [];
@@ -27,10 +31,11 @@ export default function ResultsPage() {
     };
   }, [q.data]);
 
-  async function onExport() {
-    setDownloading(true);
-    try { await downloadResults(exam.id, exam.code); } catch (e) { toast(errMsg(e), "error"); }
-    setDownloading(false);
+  async function onExport(format: ExportFormat) {
+    setDownloading(format);
+    try { await downloadResults(exam.id, exam.code, format); }
+    catch (e) { if (toApiError(e).status !== 402) toast(errMsg(e), "error"); } // 402: to'lov modali
+    setDownloading(null);
   }
 
   if (q.isLoading) return <FullPageSpinner />;
@@ -43,14 +48,22 @@ export default function ResultsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Segmented value={tab} onChange={setTab} options={[{ value: "results", label: "Natijalar" }, { value: "analytics", label: "Tahlil" }]} />
+        <div className="flex items-center gap-2">
+          <Crown className="h-4 w-4 text-warning" />
+          <Button variant="secondary" size="sm" loading={downloading === "xlsx"} disabled={!!downloading} onClick={() => onExport("xlsx")}>Excel</Button>
+          <Button variant="secondary" size="sm" loading={downloading === "pdf"} disabled={!!downloading} onClick={() => onExport("pdf")}>PDF</Button>
+        </div>
+      </div>
+
+      {canNotify && <NotifyParents exam={exam} />}
+
+      {tab === "analytics" ? <ExamAnalytics examId={exam.id} /> : <>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <Stat label="Topshirgan" value={`${summary.done} / ${summary.total}`} />
         <Stat label="O'rtacha natija" value={summary.avg === null ? "—" : `${summary.avg}%`} />
         <Stat label="Qoidabuzarlik bilan" value={summary.flagged} tone={summary.flagged ? "warning" : undefined} hint="tekshirib ko'ring" />
-        <div className="flex flex-col justify-center gap-2 rounded-lg border border-border px-5 py-4">
-          <Button loading={downloading} onClick={onExport}><Crown className="h-4 w-4 text-warning" />Excel yuklab olish</Button>
-          <p className="text-center text-[13px] text-ink-subtle">.xlsx fayl · Premium imkoniyat</p>
-        </div>
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-border">
@@ -100,6 +113,7 @@ export default function ResultsPage() {
           </tbody>
         </table>
       </div>
+      </>}
     </div>
   );
 }

@@ -1,9 +1,10 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
-import { patchExam } from "../api/admin";
+import { listGroups, patchExam } from "../api/admin";
 import { errMsg } from "../api/errors";
 import type { EventType, ExamDetail, Proctoring } from "../api/types";
 import { fromLocalInput, toLocalInput } from "../lib/format";
@@ -36,7 +37,12 @@ const schema = z.object({
   freeze_at: optInt,
   auto_reject_at: optInt,
   points: z.record(z.string(), z.string()),
+  roster_mode: z.enum(["off", "required"]),
+  groups: z.array(z.number()),
+  parent_notify: z.boolean(),
 }).superRefine((v, ctx) => {
+  if (v.roster_mode === "required" && v.groups.length === 0)
+    ctx.addIssue({ code: "custom", path: ["groups"], message: "Kamida 1 guruh tanlang" });
   const m = Number(v.total_time_min);
   if (!(m >= 1 && m <= 24 * 60))
     ctx.addIssue({ code: "custom", path: ["total_time_min"], message: "Test vaqtini kiriting (1 daqiqa – 24 soat)" });
@@ -66,6 +72,7 @@ function toForm(e: ExamDetail): Form {
     look_away_sec: p.look_away_sec ?? 3, voice_sec: p.voice_sec ?? 2, voice_db: p.voice_db ?? -35,
     warn_at: s(p.warn_at), freeze_at: s(p.freeze_at), auto_reject_at: s(p.auto_reject_at),
     points: Object.fromEntries(POINT_EVENTS.map(t => [t, s(p.points?.[t])])),
+    roster_mode: e.roster_mode ?? "off", groups: e.groups ?? [], parent_notify: !!e.parent_notify,
   };
 }
 
@@ -81,6 +88,14 @@ function diff(e: ExamDetail, f: Form): Record<string, unknown> {
     show_result_after: false,
     opens_at: fromLocalInput(f.opens_at), closes_at: fromLocalInput(f.closes_at), max_participants: n(f.max_participants),
   };
+  // Roster maydonlari faqat draft'da o'zgaradi; parent_notify faqat required bilan ma'noli
+  if (e.status === "draft") {
+    if ((e.roster_mode ?? "off") !== f.roster_mode) out.roster_mode = f.roster_mode;
+    const notify = f.roster_mode === "required" && f.parent_notify;
+    if (!!e.parent_notify !== notify) out.parent_notify = notify;
+    const a = [...(e.groups ?? [])].sort(), b = [...f.groups].sort();
+    if (a.length !== b.length || a.some((x, i) => x !== b[i])) out.groups = f.groups;
+  }
   for (const [k, v] of Object.entries(top)) {
     const cur = (e as any)[k];
     const same = k.endsWith("_at") ? (cur ? new Date(cur).getTime() : null) === (v ? new Date(v as string).getTime() : null) : cur === v;
@@ -132,6 +147,8 @@ export default function SettingsPanel({ exam, onSaved }: { exam: ExamDetail; onS
   const mic = useWatch({ control, name: "microphone" });
   const fullscreen = useWatch({ control, name: "fullscreen" });
   const copy = useWatch({ control, name: "block_copy_paste" });
+  const rosterMode = useWatch({ control, name: "roster_mode" });
+  const groupsQ = useQuery({ queryKey: ["groups"], queryFn: listGroups });
 
   const preset: Preset = (Object.entries(PRESETS).find(([, v]) =>
     v.camera === camera && v.microphone === mic && v.fullscreen === fullscreen && v.block_copy_paste === copy)?.[0] as Preset) ?? "custom";
@@ -257,6 +274,54 @@ export default function SettingsPanel({ exam, onSaved }: { exam: ExamDetail; onS
             </div>
           </div>
         )}
+      </Section>
+
+      <Section title="O'quvchilar" description="O'quvchi kirishda ismini o'zi yozadimi yoki guruh ro'yxatidan o'zini tanlaydimi.">
+        <Controller control={control} name="roster_mode" render={({ field }) => (
+          <div className="space-y-2" role="radiogroup">
+            {([["off", "O'quvchi ismini o'zi yozadi", "Hozirgidek: ism Google hisobidan olinadi."],
+               ["required", "O'quvchi ro'yxatdan o'zini tanlaydi", "Faqat tanlangan guruhlardagi o'quvchilar kira oladi. Ota-onaga natija yuborish shu rejimda ishlaydi."]] as const).map(([v, label, hint]) => (
+              <label key={v} className={`flex gap-3 rounded-lg border p-3 transition ${field.value === v ? "border-ink" : "border-border"} ${editable("other") ? "cursor-pointer" : "opacity-45"}`}>
+                <input type="radio" className="mt-1 accent-[var(--ink)]" checked={field.value === v} disabled={!editable("other")} onChange={() => field.onChange(v)} />
+                <span><span className="block text-sm font-medium">{label}</span><span className="block text-[13px] text-ink-muted">{hint}</span></span>
+              </label>
+            ))}
+          </div>
+        )} />
+        {rosterMode === "required" && (
+          <>
+            <div>
+              <Label>Guruhlar</Label>
+              {groupsQ.isLoading ? <p className="text-sm text-ink-muted">Yuklanmoqda…</p>
+                : !groupsQ.data?.length ? (
+                  <p className="rounded-md bg-surface-100 px-4 py-3 text-sm">
+                    Hali guruh yo'q. <Link to="/admin/groups" className="font-semibold underline underline-offset-2">Guruh yarating</Link> va o'quvchilarni kiriting.
+                  </p>
+                ) : (
+                  <Controller control={control} name="groups" render={({ field }) => (
+                    <div className="flex flex-wrap gap-2">
+                      {groupsQ.data.map(g => {
+                        const on = field.value.includes(g.id);
+                        return (
+                          <button key={g.id} type="button" disabled={!editable("other")} aria-pressed={on}
+                            onClick={() => field.onChange(on ? field.value.filter(x => x !== g.id) : [...field.value, g.id])}
+                            className={`h-9 rounded-full border px-4 text-sm transition disabled:opacity-45 ${on ? "border-primary bg-primary text-on-primary" : "border-border-strong hover:border-ink"}`}>
+                            {on && "✓ "}{g.name} <span className={on ? "opacity-70" : "text-ink-subtle"}>· {g.students_count}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )} />
+                )}
+              {err("groups")}
+            </div>
+            <Controller control={control} name="parent_notify" render={({ field }) => (
+              <Toggle label="Natijani ota-onalarga Telegram'da yuborish" checked={field.value} onChange={field.onChange} disabled={!editable("other")}
+                description="Natija avtomatik ketmaydi: «Natijalar» sahifasidagi tugmani bosganingizda yuboriladi." />
+            )} />
+          </>
+        )}
+        {!all && <p className="text-[13px] text-ink-muted">Bu sozlamalar faqat qoralama holatida o'zgaradi.</p>}
       </Section>
 
       <Section title="Kirish">
